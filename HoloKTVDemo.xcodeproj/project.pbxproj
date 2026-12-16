@@ -1,0 +1,297 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000010000000000000001 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000010000000000000001 /* AppDelegate.swift */; };
+		A10000020000000000000001 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000001 /* SceneDelegate.swift */; };
+		A10000030000000000000001 /* SongModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000030000000000000001 /* SongModels.swift */; };
+		A10000040000000000000001 /* SongParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000040000000000000001 /* SongParser.swift */; };
+		A10000050000000000000001 /* HoloAudioEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000050000000000000001 /* HoloAudioEngine.swift */; };
+		A10000060000000000000001 /* HoloTextureFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000060000000000000001 /* HoloTextureFactory.swift */; };
+		A10000070000000000000001 /* HoloStageSceneController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000070000000000000001 /* HoloStageSceneController.swift */; };
+		A10000080000000000000001 /* HoloViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000080000000000000001 /* HoloViewController.swift */; };
+		A10000090000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000090000000000000001 /* Assets.xcassets */; };
+		A100000A0000000000000001 /* chengdu.note in Resources */ = {isa = PBXBuildFile; fileRef = A200000A0000000000000001 /* chengdu.note */; };
+		A100000B0000000000000001 /* chengdu.qrc in Resources */ = {isa = PBXBuildFile; fileRef = A200000B0000000000000001 /* chengdu.qrc */; };
+		A100000C0000000000000001 /* chengdu_original.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A200000C0000000000000001 /* chengdu_original.m4a */; };
+		A100000F0000000000000001 /* chengdu_accompany.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A200000F0000000000000001 /* chengdu_accompany.m4a */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A20000000000000000000001 /* HoloKTVDemo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HoloKTVDemo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000010000000000000001 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		A20000020000000000000001 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		A20000030000000000000001 /* SongModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/SongModels.swift; sourceTree = "<group>"; };
+		A20000040000000000000001 /* SongParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Parsers/SongParser.swift; sourceTree = "<group>"; };
+		A20000050000000000000001 /* HoloAudioEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Audio/HoloAudioEngine.swift; sourceTree = "<group>"; };
+		A20000060000000000000001 /* HoloTextureFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Graphics/HoloTextureFactory.swift; sourceTree = "<group>"; };
+		A20000070000000000000001 /* HoloStageSceneController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scene/HoloStageSceneController.swift; sourceTree = "<group>"; };
+		A20000080000000000000001 /* HoloViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UI/HoloViewController.swift; sourceTree = "<group>"; };
+		A20000090000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A200000A0000000000000001 /* chengdu.note */ = {isa = PBXFileReference; lastKnownFileType = text; path = Resources/chengdu.note; sourceTree = "<group>"; };
+		A200000B0000000000000001 /* chengdu.qrc */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = Resources/chengdu.qrc; sourceTree = "<group>"; };
+		A200000C0000000000000001 /* chengdu_original.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/chengdu_original.m4a; sourceTree = "<group>"; };
+		A200000F0000000000000001 /* chengdu_accompany.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/chengdu_accompany.m4a; sourceTree = "<group>"; };
+		A200000D0000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A30000010000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A40000010000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				A40000020000000000000001 /* HoloKTVDemo */,
+				A40000030000000000000001 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A40000020000000000000001 /* HoloKTVDemo */ = {
+			isa = PBXGroup;
+			children = (
+				A20000010000000000000001 /* AppDelegate.swift */,
+				A20000020000000000000001 /* SceneDelegate.swift */,
+				A20000030000000000000001 /* SongModels.swift */,
+				A20000040000000000000001 /* SongParser.swift */,
+				A20000050000000000000001 /* HoloAudioEngine.swift */,
+				A20000060000000000000001 /* HoloTextureFactory.swift */,
+				A20000070000000000000001 /* HoloStageSceneController.swift */,
+				A20000080000000000000001 /* HoloViewController.swift */,
+				A20000090000000000000001 /* Assets.xcassets */,
+				A200000A0000000000000001 /* chengdu.note */,
+				A200000B0000000000000001 /* chengdu.qrc */,
+				A200000C0000000000000001 /* chengdu_original.m4a */,
+				A200000F0000000000000001 /* chengdu_accompany.m4a */,
+				A200000D0000000000000001 /* Info.plist */,
+			);
+			path = HoloKTVDemo;
+			sourceTree = "<group>";
+		};
+		A40000030000000000000001 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000001 /* HoloKTVDemo.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A50000010000000000000001 /* HoloKTVDemo */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A80000020000000000000001 /* Build configuration list for PBXNativeTarget "HoloKTVDemo" */;
+			buildPhases = (
+				A60000010000000000000001 /* Sources */,
+				A30000010000000000000001 /* Frameworks */,
+				A60000020000000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = HoloKTVDemo;
+			productName = HoloKTVDemo;
+			productReference = A20000000000000000000001 /* HoloKTVDemo.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A70000010000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					A50000010000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = A80000010000000000000001 /* Build configuration list for PBXProject "HoloKTVDemo" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = zh_CN;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				zh_CN,
+				Base,
+			);
+			mainGroup = A40000010000000000000001;
+			productRefGroup = A40000030000000000000001 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A50000010000000000000001 /* HoloKTVDemo */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A60000020000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000090000000000000001 /* Assets.xcassets in Resources */,
+				A100000A0000000000000001 /* chengdu.note in Resources */,
+				A100000B0000000000000001 /* chengdu.qrc in Resources */,
+				A100000C0000000000000001 /* chengdu_original.m4a in Resources */,
+				A100000F0000000000000001 /* chengdu_accompany.m4a in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A60000010000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000010000000000000001 /* AppDelegate.swift in Sources */,
+				A10000020000000000000001 /* SceneDelegate.swift in Sources */,
+				A10000030000000000000001 /* SongModels.swift in Sources */,
+				A10000040000000000000001 /* SongParser.swift in Sources */,
+				A10000050000000000000001 /* HoloAudioEngine.swift in Sources */,
+				A10000060000000000000001 /* HoloTextureFactory.swift in Sources */,
+				A10000070000000000000001 /* HoloStageSceneController.swift in Sources */,
+				A10000080000000000000001 /* HoloViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A90000010000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A90000020000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		A90000030000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = K6498WZ2NK;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = HoloKTVDemo/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.test.audiobase.HoloKTVDemo;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A90000040000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = K6498WZ2NK;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = HoloKTVDemo/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.test.audiobase.HoloKTVDemo;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A80000010000000000000001 /* Build configuration list for PBXProject "HoloKTVDemo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A90000010000000000000001 /* Debug */,
+				A90000020000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A80000020000000000000001 /* Build configuration list for PBXNativeTarget "HoloKTVDemo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A90000030000000000000001 /* Debug */,
+				A90000040000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A70000010000000000000001 /* Project object */;
+}
