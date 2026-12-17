@@ -262,6 +262,43 @@ enum HoloTextureFactory {
         }
     }
 
+    // MARK: - Studio IBL Equirectangular Environment Map (Makes PBR USDZ Brass/Glass Gleam on Pure Black!)
+
+    static func makeStudioEnvironmentMap() -> UIImage {
+        let size = CGSize(width: 512, height: 256)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = true
+
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            let cg = ctx.cgContext
+
+            // Rich dark studio dome gradient
+            let bgColors = [
+                UIColor(red: 0.16, green: 0.22, blue: 0.30, alpha: 1.0).cgColor,
+                UIColor(red: 0.08, green: 0.09, blue: 0.12, alpha: 1.0).cgColor,
+                UIColor(red: 0.04, green: 0.04, blue: 0.05, alpha: 1.0).cgColor
+            ] as CFArray
+            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: bgColors, locations: [0.0, 0.55, 1.0]) {
+                cg.drawLinearGradient(grad, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+            }
+
+            // Warm key softbox (upper-right)
+            drawSoftbox(in: cg, center: CGPoint(x: 140, y: 74), radius: 72, color: UIColor(red: 1.0, green: 0.90, blue: 0.72, alpha: 0.95))
+            // Cool cyan rim softbox (left-back)
+            drawSoftbox(in: cg, center: CGPoint(x: 380, y: 92), radius: 66, color: UIColor(red: 0.35, green: 0.88, blue: 1.0, alpha: 0.85))
+            // Overhead fill strip
+            drawSoftbox(in: cg, center: CGPoint(x: 256, y: 34), radius: 58, color: UIColor(white: 1.0, alpha: 0.75))
+        }
+    }
+
+    private static func drawSoftbox(in cg: CGContext, center: CGPoint, radius: CGFloat, color: UIColor) {
+        let colors = [color.cgColor, color.withAlphaComponent(0.25).cgColor, UIColor.clear.cgColor] as CFArray
+        if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0.0, 0.45, 1.0]) {
+            cg.drawRadialGradient(grad, startCenter: center, startRadius: 0, endCenter: center, endRadius: radius, options: [])
+        }
+    }
+
     // MARK: - Crisp Small Spark Sprite
 
     static func makeStarParticleSprite() -> UIImage {

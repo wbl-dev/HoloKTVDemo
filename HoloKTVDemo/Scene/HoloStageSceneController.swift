@@ -17,16 +17,21 @@ enum OpticalMirrorMode: Int, CaseIterable {
     }
 }
 
-enum HeroVisualStyle: Int, CaseIterable {
-    case vinylRecord = 0    // 💿 3D 悬浮黑胶唱片（默认：实体明暗 + 唱片纹理 + 金属唱臂 + 极简律动刻度）
-    case vintageMic = 1     // 🎤 3D 复古金属麦克风（强立体高光 + 极简声波环）
-    case obsidianGyro = 2   // 🔮 3D 黑曜石星环仪（深色金属核心 + 双陀螺仪环）
+enum HeroModelPreset: Int, CaseIterable {
+    case gramophone = 0     // 🎺 复古黄铜留声机（Apple 精模 USDZ）
+    case astronaut = 1      // 🧑‍🚀 悬浮宇航员（Apple 精模 USDZ）
 
     var title: String {
         switch self {
-        case .vinylRecord:  return "💿黑胶"
-        case .vintageMic:   return "🎤金麦"
-        case .obsidianGyro: return "🔮星环"
+        case .gramophone: return "🎺留声机"
+        case .astronaut:  return "🧑‍🚀宇航员"
+        }
+    }
+
+    var resourceName: String {
+        switch self {
+        case .gramophone: return "gramophone"
+        case .astronaut:  return "astronaut"
         }
     }
 }
@@ -37,26 +42,28 @@ final class HoloStageSceneController {
     let simulator: MatchSimulationEngine
 
     private(set) var colorTheme: HoloColorTheme = .daylightCyanGold
-    private(set) var heroStyle: HeroVisualStyle = .vinylRecord
+    private(set) var activePreset: HeroModelPreset = .gramophone
 
     // Thread-safe command queue from UIKit Main Thread -> SceneKit Render Thread
     private let commandLock = NSLock()
     private var pendingTheme: HoloColorTheme?
-    private var pendingHeroStyle: HeroVisualStyle?
+    private var pendingPreset: HeroModelPreset?
+    private var pendingCustomModelURL: URL?
     private var pendingMirrorMode: OpticalMirrorMode?
     private var pendingStageScale: Float?
     private var pendingVerticalOffset: Float?
-    private var pendingAutoParallax: Bool?
+    private var pendingAutoSpin: Bool?
     private var pendingViewportSize: CGSize?
 
-    // Optical Projection State (True 1:1 Aspect Ratio — Zero Horizontal Squashing!)
+    // Optical Projection State (True 1:1 Aspect Ratio)
     private let templateCamera = SCNCamera()
     private var currentMirrorMode: OpticalMirrorMode = .direct
     private var currentStageScale: Float = 0.96
     private var currentVerticalOffset: Float = 0.0
-    private var autoParallaxEnabled: Bool = true
+    private var autoSpinEnabled: Bool = true
     private var currentViewportSize: CGSize = CGSize(width: 852, height: 393)
-    private var solidMaterials: [SCNMaterial] = []
+    private var baseSolidMaterials: [SCNMaterial] = []
+    private var loadedModelMaterials: [SCNMaterial] = []
 
     // Camera & Root
     let cameraNode = SCNNode()
@@ -66,7 +73,7 @@ final class HoloStageSceneController {
     private let pitchZoneRoot = SCNNode()
     private let playheadX: Float = -2.20
     private let unitsPerMs: Float = 0.00185
-    private let pitchMinY: Float = 1.62
+    private let pitchMinY: Float = 1.66
     private let pitchMaxY: Float = 2.34
 
     private struct NotePillItem {
@@ -90,36 +97,13 @@ final class HoloStageSceneController {
     private var lastRenderedCombo: Int = -1
     private var lastScoreUpdateMs: Double = -1000.0
 
-    // MARK: - Zone 2 (Center): Single Solid-Shaded 3D Hero Sculpture
+    // MARK: - Zone 2 (Center): High-Poly Studio USDZ 3D Asset Showcase
     private let heroAnchorRoot = SCNNode()
-    private let heroParallaxNode = SCNNode()
-
-    // Hero 1: 3D Holographic Vinyl Record
-    private let vinylRoot = SCNNode()
-    private let vinylSpinNode = SCNNode()
-    private let vinylTopMat = SCNMaterial()
-    private let vinylEdgeMat = SCNMaterial()
-    private let vinylRimMat = SCNMaterial()
-    private let tonearmPivotNode = SCNNode()
-    private let tonearmMetalMat = SCNMaterial()
-    private var vinylTickNodes: [SCNNode] = []
-    private let vinylTickMat = SCNMaterial()
-
-    // Hero 2: 3D Vintage Studio Microphone
-    private let micRoot = SCNNode()
-    private let micBodyMat = SCNMaterial()
-    private let micGrilleMat = SCNMaterial()
-    private let micAccentMat = SCNMaterial()
-    private var micPulseRings: [SCNNode] = []
-    private var micPulseRingMats: [SCNMaterial] = []
-
-    // Hero 3: 3D Obsidian Gyroscope Core
-    private let gyroRoot = SCNNode()
-    private let gyroCoreMat = SCNMaterial()
-    private let gyroRing1 = SCNNode()
-    private let gyroRing2 = SCNNode()
-    private let gyroRingMat1 = SCNMaterial()
-    private let gyroRingMat2 = SCNMaterial()
+    private let heroSpinContainer = SCNNode()
+    private var currentModelNode: SCNNode?
+    private var cachedPresetNodes: [HeroModelPreset: (node: SCNNode, materials: [SCNMaterial])] = [:]
+    private let subtleHaloRingMat = SCNMaterial()
+    private let subtleHaloRingNode = SCNNode()
 
     // MARK: - Zone 3 (Bottom): 100% Pure Black Dedicated Lyric Stage
     private final class LyricSlot3D {
@@ -140,7 +124,9 @@ final class HoloStageSceneController {
 
     // Event Tracking
     private var lastUpdateTimeMs: Double = -1.0
+    private var launchHostTime: CFTimeInterval = CACurrentMediaTime()
     private var triggeredNoteIds = Set<Int>()
+    private var pendingLoadedHero: (node: SCNNode, materials: [SCNMaterial])?
     private let sparkSprite: UIImage
 
     init(song: SongData) {
@@ -149,38 +135,28 @@ final class HoloStageSceneController {
         self.sparkSprite = HoloTextureFactory.makeStarParticleSprite()
 
         setupSceneAndCamera()
-        setupDirectionalStudioLights()
+        setupStudioPBRIBLAndLights()
         setupTopPitchZone()
-        setupCenterHeroSculptures()
+        setupCenterHeroStage()
         setupBottomPureBlackLyrics()
-        collectSolidMaterials()
+        collectBaseMaterials()
 
         applyColorThemeInternal(.daylightCyanGold)
-        applyHeroStyleInternal(.vinylRecord)
+        loadBundledPresetInternal(.gramophone)
     }
 
-    private func collectSolidMaterials() {
-        solidMaterials = [
+    private func collectBaseMaterials() {
+        baseSolidMaterials = [
             pitchGuideMat,
             noteUnsungMat,
             noteMatchedMat,
             playheadOrbMat,
             playheadRingMat,
-            vinylTopMat,
-            vinylEdgeMat,
-            vinylRimMat,
-            tonearmMetalMat,
-            vinylTickMat,
-            micBodyMat,
-            micGrilleMat,
-            micAccentMat,
-            gyroCoreMat,
-            gyroRingMat1,
-            gyroRingMat2
-        ] + micPulseRingMats
+            subtleHaloRingMat
+        ]
     }
 
-    // MARK: - Thread-Safe Public Enqueue API (UIKit Main Thread -> Render Thread)
+    // MARK: - Thread-Safe Public Enqueue API
 
     func enqueueColorTheme(_ theme: HoloColorTheme) {
         commandLock.lock()
@@ -188,9 +164,17 @@ final class HoloStageSceneController {
         commandLock.unlock()
     }
 
-    func enqueueHeroStyle(_ style: HeroVisualStyle) {
+    func enqueueHeroPreset(_ preset: HeroModelPreset) {
         commandLock.lock()
-        pendingHeroStyle = style
+        pendingPreset = preset
+        pendingCustomModelURL = nil
+        commandLock.unlock()
+    }
+
+    func enqueueCustomUSDZModel(url: URL) {
+        commandLock.lock()
+        pendingCustomModelURL = url
+        pendingPreset = nil
         commandLock.unlock()
     }
 
@@ -198,13 +182,13 @@ final class HoloStageSceneController {
         mirrorMode: OpticalMirrorMode,
         scale: Float,
         verticalOffset: Float,
-        autoParallax: Bool
+        autoSpin: Bool
     ) {
         commandLock.lock()
         pendingMirrorMode = mirrorMode
         pendingStageScale = scale
         pendingVerticalOffset = verticalOffset
-        pendingAutoParallax = autoParallax
+        pendingAutoSpin = autoSpin
         commandLock.unlock()
     }
 
@@ -218,19 +202,26 @@ final class HoloStageSceneController {
     private func drainPendingCommandsOnRenderThread() {
         commandLock.lock()
         let theme = pendingTheme; pendingTheme = nil
-        let style = pendingHeroStyle; pendingHeroStyle = nil
+        let preset = pendingPreset; pendingPreset = nil
+        let customURL = pendingCustomModelURL; pendingCustomModelURL = nil
+        let loadedHero = pendingLoadedHero; pendingLoadedHero = nil
         let mirror = pendingMirrorMode; pendingMirrorMode = nil
         let scale = pendingStageScale; pendingStageScale = nil
         let vOffset = pendingVerticalOffset; pendingVerticalOffset = nil
-        let parallax = pendingAutoParallax; pendingAutoParallax = nil
+        let spin = pendingAutoSpin; pendingAutoSpin = nil
         let vp = pendingViewportSize; pendingViewportSize = nil
         commandLock.unlock()
 
+        if let loadedHero = loadedHero {
+            mountHeroModel(node: loadedHero.node, materials: loadedHero.materials)
+        }
         if let theme = theme {
             applyColorThemeInternal(theme)
         }
-        if let style = style {
-            applyHeroStyleInternal(style)
+        if let customURL = customURL {
+            loadCustomUSDZInternal(url: customURL)
+        } else if let preset = preset {
+            loadBundledPresetInternal(preset)
         }
 
         var needsProjectionUpdate = false
@@ -246,8 +237,8 @@ final class HoloStageSceneController {
             currentVerticalOffset = vOffset
             stageRoot.position.y = currentVerticalOffset
         }
-        if let parallax = parallax {
-            autoParallaxEnabled = parallax
+        if let spin = spin {
+            autoSpinEnabled = spin
         }
         if let vp = vp, abs(vp.width - currentViewportSize.width) > 0.5 || abs(vp.height - currentViewportSize.height) > 0.5 {
             currentViewportSize = vp
@@ -262,17 +253,17 @@ final class HoloStageSceneController {
     // MARK: - Scene, Camera & 1:1 Optical Projection Matrix
 
     private func setupSceneAndCamera() {
-        // Pure OLED #000000 black background (>80% of screen stays completely dark!)
+        // Pure OLED #000000 black background for clean Pepper's Ghost floating illusion
         scene.background.contents = UIColor.black
 
-        templateCamera.fieldOfView = 46.0
+        templateCamera.fieldOfView = 45.0
         templateCamera.zNear = 0.2
-        templateCamera.zFar = 50.0
+        templateCamera.zFar = 60.0
         templateCamera.wantsHDR = false
 
         let cam = SCNCamera()
         cam.zNear = 0.2
-        cam.zFar = 50.0
+        cam.zFar = 60.0
         cam.wantsHDR = false
 
         cameraNode.camera = cam
@@ -286,7 +277,6 @@ final class HoloStageSceneController {
 
     private func rebuildOpticalProjectionTransform() {
         var proj = templateCamera.projectionTransform(withViewportSize: currentViewportSize)
-        // Uniform 1:1 scaling — circles stay true circles, lyrics stay crisp and undistorted!
         let s = max(0.35, min(1.30, currentStageScale))
         proj.m11 *= s
         proj.m22 *= s
@@ -304,40 +294,55 @@ final class HoloStageSceneController {
         }
 
         cameraNode.camera?.projectionTransform = proj
+        applyCullMode(flipsWinding: flipsWinding)
+    }
+
+    private func applyCullMode(flipsWinding: Bool) {
         let targetCull: SCNCullMode = flipsWinding ? .front : .back
-        for mat in solidMaterials {
+        for mat in baseSolidMaterials {
             mat.cullMode = targetCull
+        }
+        for mat in loadedModelMaterials {
+            if !mat.isDoubleSided {
+                mat.cullMode = targetCull
+            }
         }
     }
 
-    /// Strong directional key + cool rim lighting with deep shadows so 3D sculptures look physically solid (NOT flat white stickers!)
-    private func setupDirectionalStudioLights() {
+    /// Studio Image-Based Lighting + 3-Point Key/Rim/Fill so PBR USDZ brass, wood & spacesuit shine photorealistically
+    private func setupStudioPBRIBLAndLights() {
+        scene.lightingEnvironment.contents = HoloTextureFactory.makeStudioEnvironmentMap()
+        scene.lightingEnvironment.intensity = 2.35
+
         let keyLight = SCNLight()
         keyLight.type = .directional
         keyLight.color = UIColor(red: 1.0, green: 0.96, blue: 0.90, alpha: 1.0)
-        keyLight.intensity = 1450
+        keyLight.intensity = 1850
         let keyNode = SCNNode()
         keyNode.light = keyLight
-        keyNode.position = SCNVector3(4.5, 6.0, 7.0)
-        keyNode.look(at: SCNVector3(0, 0.15, 0))
+        keyNode.position = SCNVector3(4.5, 5.5, 6.5)
+        keyNode.look(at: SCNVector3(0, 0.2, 0))
         scene.rootNode.addChildNode(keyNode)
 
         let rimLight = SCNLight()
         rimLight.type = .directional
-        rimLight.color = UIColor(red: 0.35, green: 0.85, blue: 1.0, alpha: 1.0)
-        rimLight.intensity = 780
+        rimLight.color = UIColor(red: 0.45, green: 0.90, blue: 1.0, alpha: 1.0)
+        rimLight.intensity = 950
         let rimNode = SCNNode()
         rimNode.light = rimLight
-        rimNode.position = SCNVector3(-5.5, -2.5, -3.5)
-        rimNode.look(at: SCNVector3(0, 0.15, 0))
+        rimNode.position = SCNVector3(-5.0, 2.5, -4.5)
+        rimNode.look(at: SCNVector3(0, 0.2, 0))
         scene.rootNode.addChildNode(rimNode)
 
-        let ambient = SCNLight()
-        ambient.type = .ambient
-        ambient.color = UIColor(white: 0.10, alpha: 1.0)
-        let ambNode = SCNNode()
-        ambNode.light = ambient
-        scene.rootNode.addChildNode(ambNode)
+        let fillLight = SCNLight()
+        fillLight.type = .directional
+        fillLight.color = UIColor(red: 1.0, green: 0.88, blue: 0.76, alpha: 1.0)
+        fillLight.intensity = 680
+        let fillNode = SCNNode()
+        fillNode.light = fillLight
+        fillNode.position = SCNVector3(-3.5, -3.0, 5.0)
+        fillNode.look(at: SCNVector3(0, 0.2, 0))
+        scene.rootNode.addChildNode(fillNode)
     }
 
     // MARK: - Zone 1 (Top): Minimalist Pitch Guidance Ribbon
@@ -346,7 +351,6 @@ final class HoloStageSceneController {
         pitchZoneRoot.position = SCNVector3(0, 0, 0.55)
         stageRoot.addChildNode(pitchZoneRoot)
 
-        // Single ultra-subtle horizontal guide rail (zero dense grid clutter!)
         pitchGuideMat.lightingModel = .constant
         pitchGuideMat.diffuse.contents = UIColor(white: 1.0, alpha: 0.14)
         pitchGuideMat.writesToDepthBuffer = false
@@ -357,19 +361,16 @@ final class HoloStageSceneController {
         guideNode.position = SCNVector3(0.45, (pitchMinY + pitchMaxY) * 0.5, -0.05)
         pitchZoneRoot.addChildNode(guideNode)
 
-        // Subtle vertical playhead tick
-        let playTick = SCNBox(width: 0.016, height: 0.88, length: 0.016, chamferRadius: 0.006)
+        let playTick = SCNBox(width: 0.016, height: 0.84, length: 0.016, chamferRadius: 0.006)
         playTick.firstMaterial = pitchGuideMat
         let tickNode = SCNNode(geometry: playTick)
         tickNode.position = SCNVector3(playheadX, (pitchMinY + pitchMaxY) * 0.5, -0.02)
         pitchZoneRoot.addChildNode(tickNode)
 
-        // Shared unit pitch pill geometry (zero per-frame allocation)
-        let unitPill = SCNBox(width: 1.0, height: 0.115, length: 0.115, chamferRadius: 0.055)
+        let unitPill = SCNBox(width: 1.0, height: 0.11, length: 0.11, chamferRadius: 0.052)
         noteUnsungMat.lightingModel = .physicallyBased
         noteUnsungMat.metalness.contents = 0.25
         noteUnsungMat.roughness.contents = 0.35
-
         noteMatchedMat.lightingModel = .constant
 
         let unsungGeo = unitPill.copy() as! SCNBox
@@ -380,20 +381,17 @@ final class HoloStageSceneController {
         for _ in 0..<24 {
             let root = SCNNode()
             root.isHidden = true
-
             let uNode = SCNNode(geometry: unsungGeo)
             let mNode = SCNNode(geometry: matchedGeo)
             mNode.isHidden = true
-
             root.addChildNode(uNode)
             root.addChildNode(mNode)
             pitchZoneRoot.addChildNode(root)
             notePool.append(NotePillItem(root: root, unsungNode: uNode, matchedNode: mNode))
         }
 
-        // Crisp Playhead Vocal Cursor (Small glowing orb + thin ring, zero overexposure)
         playheadOrbMat.lightingModel = .constant
-        let orbGeo = SCNSphere(radius: 0.105)
+        let orbGeo = SCNSphere(radius: 0.10)
         orbGeo.segmentCount = 16
         orbGeo.firstMaterial = playheadOrbMat
         playheadOrbNode.geometry = orbGeo
@@ -401,14 +399,13 @@ final class HoloStageSceneController {
         pitchZoneRoot.addChildNode(playheadOrbNode)
 
         playheadRingMat.lightingModel = .constant
-        let ringGeo = SCNTorus(ringRadius: 0.175, pipeRadius: 0.016)
+        let ringGeo = SCNTorus(ringRadius: 0.17, pipeRadius: 0.015)
         ringGeo.ringSegmentCount = 24
         ringGeo.firstMaterial = playheadRingMat
         playheadRingNode.geometry = ringGeo
         playheadRingNode.eulerAngles = SCNVector3(Float.pi * 0.5, 0, 0)
         playheadOrbNode.addChildNode(playheadRingNode)
 
-        // Minimal, restrained hit sparks (only 6 crisp particles, short life — zero screen fog!)
         let sparks = SCNParticleSystem()
         sparks.birthRate = 0
         sparks.particleLifeSpan = 0.36
@@ -423,7 +420,6 @@ final class HoloStageSceneController {
         playheadOrbNode.addParticleSystem(sparks)
         hitSparkSystem = sparks
 
-        // Minimal Top-Right Score Text
         scoreMaterial.lightingModel = .constant
         scoreMaterial.isDoubleSided = true
         scoreMaterial.writesToDepthBuffer = false
@@ -435,225 +431,108 @@ final class HoloStageSceneController {
         pitchZoneRoot.addChildNode(scorePlaneNode)
     }
 
-    // MARK: - Zone 2 (Center): 3 Selectable Solid-Shaded 3D Hero Sculptures
+    // MARK: - Zone 2 (Center): High-Poly USDZ 3D Model Showcase
 
-    private func setupCenterHeroSculptures() {
-        heroAnchorRoot.position = SCNVector3(0, 0.18, 0.45)
+    private func setupCenterHeroStage() {
+        heroAnchorRoot.position = SCNVector3(0, 0.22, 0.40)
         stageRoot.addChildNode(heroAnchorRoot)
-        heroAnchorRoot.addChildNode(heroParallaxNode)
+        heroAnchorRoot.addChildNode(heroSpinContainer)
 
-        buildVinylRecordHero()
-        buildVintageMicHero()
-        buildObsidianGyroHero()
+        // Single ultra-subtle grounding halo ring right below the floating 3D model
+        subtleHaloRingMat.lightingModel = .constant
+        subtleHaloRingMat.writesToDepthBuffer = false
+        let haloGeo = SCNTorus(ringRadius: 0.88, pipeRadius: 0.012)
+        haloGeo.ringSegmentCount = 56
+        haloGeo.firstMaterial = subtleHaloRingMat
+        subtleHaloRingNode.geometry = haloGeo
+        subtleHaloRingNode.position = SCNVector3(0, -1.08, 0)
+        heroAnchorRoot.addChildNode(subtleHaloRingNode)
     }
 
-    private func buildVinylRecordHero() {
-        // Tilt 36 degrees toward viewer so the circular disc reads unmistakably as a 3D floating vinyl!
-        vinylRoot.eulerAngles = SCNVector3(0.64, -0.14, 0.0)
-        heroParallaxNode.addChildNode(vinylRoot)
-        vinylRoot.addChildNode(vinylSpinNode)
-
-        // Vinyl Top/Bottom Material (PBR glossy grooves + label)
-        vinylTopMat.lightingModel = .physicallyBased
-        vinylTopMat.metalness.contents = 0.32
-        vinylTopMat.roughness.contents = 0.24
-
-        // Dark solid metallic edge
-        vinylEdgeMat.lightingModel = .physicallyBased
-        vinylEdgeMat.diffuse.contents = UIColor(white: 0.10, alpha: 1.0)
-        vinylEdgeMat.metalness.contents = 0.70
-        vinylEdgeMat.roughness.contents = 0.28
-
-        let discGeo = SCNCylinder(radius: 1.12, height: 0.055)
-        discGeo.radialSegmentCount = 64
-        // Cylinder materials: [side, top, bottom]
-        discGeo.materials = [vinylEdgeMat, vinylTopMat, vinylEdgeMat]
-        let discNode = SCNNode(geometry: discGeo)
-        vinylSpinNode.addChildNode(discNode)
-
-        // Crisp glowing outer neon edge rim
-        vinylRimMat.lightingModel = .constant
-        let rimGeo = SCNTorus(ringRadius: 1.14, pipeRadius: 0.018)
-        rimGeo.ringSegmentCount = 64
-        rimGeo.firstMaterial = vinylRimMat
-        let rimNode = SCNNode(geometry: rimGeo)
-        vinylSpinNode.addChildNode(rimNode)
-
-        // Metallic center spindle pin
-        tonearmMetalMat.lightingModel = .physicallyBased
-        tonearmMetalMat.diffuse.contents = UIColor(red: 0.86, green: 0.88, blue: 0.92, alpha: 1.0)
-        tonearmMetalMat.metalness.contents = 0.92
-        tonearmMetalMat.roughness.contents = 0.18
-
-        let spindleGeo = SCNCylinder(radius: 0.045, height: 0.14)
-        spindleGeo.firstMaterial = tonearmMetalMat
-        let spindleNode = SCNNode(geometry: spindleGeo)
-        spindleNode.position = SCNVector3(0, 0.05, 0)
-        vinylSpinNode.addChildNode(spindleNode)
-
-        // Sleek Floating 3D Metallic Tonearm (geometrically connected pivot -> rod -> cartridge!)
-        tonearmPivotNode.position = SCNVector3(1.22, 0.10, -0.72)
-        tonearmPivotNode.eulerAngles = SCNVector3(0, -0.34, 0)
-        vinylRoot.addChildNode(tonearmPivotNode)
-
-        let pivotBaseGeo = SCNCylinder(radius: 0.13, height: 0.16)
-        pivotBaseGeo.firstMaterial = tonearmMetalMat
-        tonearmPivotNode.addChildNode(SCNNode(geometry: pivotBaseGeo))
-
-        let armRodGeo = SCNCylinder(radius: 0.022, height: 1.24)
-        armRodGeo.firstMaterial = tonearmMetalMat
-        let armRodNode = SCNNode(geometry: armRodGeo)
-        armRodNode.position = SCNVector3(0, 0.04, 0.62)
-        armRodNode.eulerAngles = SCNVector3(Float.pi * 0.5, 0, 0)
-        tonearmPivotNode.addChildNode(armRodNode)
-
-        let cartridgeGeo = SCNBox(width: 0.10, height: 0.055, length: 0.22, chamferRadius: 0.015)
-        cartridgeGeo.firstMaterial = vinylRimMat
-        let cartridgeNode = SCNNode(geometry: cartridgeGeo)
-        cartridgeNode.position = SCNVector3(0, 0.02, 1.24)
-        tonearmPivotNode.addChildNode(cartridgeNode)
-
-        // 16 Chunky, Widely-Spaced Radial Bass Ticks around outer perimeter (anti-ghosting spacing!)
-        vinylTickMat.lightingModel = .constant
-        let tickGeo = SCNBox(width: 0.075, height: 0.032, length: 1.0, chamferRadius: 0.014)
-        tickGeo.firstMaterial = vinylTickMat
-
-        let tickCount = 16
-        for i in 0..<tickCount {
-            let angle = Float(i) / Float(tickCount) * Float.pi * 2.0
-            let holder = SCNNode()
-            holder.eulerAngles = SCNVector3(0, angle, 0)
-
-            let bar = SCNNode(geometry: tickGeo)
-            bar.position = SCNVector3(0, 0.0, 1.32)
-            bar.scale = SCNVector3(1.0, 1.0, 0.14)
-            holder.addChildNode(bar)
-            vinylRoot.addChildNode(holder)
-            vinylTickNodes.append(bar)
+    private func loadBundledPresetInternal(_ preset: HeroModelPreset) {
+        activePreset = preset
+        if let cached = cachedPresetNodes[preset] {
+            mountHeroModel(node: cached.node, materials: cached.materials)
+            return
+        }
+        guard let url = Bundle.main.url(forResource: preset.resourceName, withExtension: "usdz") else {
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self, let loaded = self.loadAndNormalizeUSDZ(at: url, targetExtent: 2.38) else { return }
+            self.commandLock.lock()
+            self.cachedPresetNodes[preset] = loaded
+            if self.activePreset == preset {
+                self.pendingLoadedHero = loaded
+            }
+            self.commandLock.unlock()
         }
     }
 
-    private func buildVintageMicHero() {
-        micRoot.position = SCNVector3(0, -0.08, 0)
-        heroParallaxNode.addChildNode(micRoot)
-
-        micBodyMat.lightingModel = .physicallyBased
-        micBodyMat.diffuse.contents = UIColor(red: 0.14, green: 0.16, blue: 0.20, alpha: 1.0)
-        micBodyMat.metalness.contents = 0.88
-        micBodyMat.roughness.contents = 0.24
-
-        micGrilleMat.lightingModel = .physicallyBased
-        micGrilleMat.diffuse.contents = UIColor(red: 0.88, green: 0.82, blue: 0.68, alpha: 1.0)
-        micGrilleMat.metalness.contents = 0.92
-        micGrilleMat.roughness.contents = 0.18
-
-        micAccentMat.lightingModel = .constant
-
-        // Dark inner capsule core
-        let coreGeo = SCNCapsule(capRadius: 0.36, height: 1.15)
-        coreGeo.radialSegmentCount = 32
-        coreGeo.firstMaterial = micBodyMat
-        let coreNode = SCNNode(geometry: coreGeo)
-        coreNode.position = SCNVector3(0, 0.32, 0)
-        micRoot.addChildNode(coreNode)
-
-        // 5 Bold metallic horizontal grille ribs (catch specular light dramatically!)
-        let ribOffsets: [(Float, Float)] = [(-0.24, 0.37), (-0.10, 0.40), (0.04, 0.41), (0.18, 0.40), (0.32, 0.37)]
-        for (dy, r) in ribOffsets {
-            let ribGeo = SCNTorus(ringRadius: CGFloat(r), pipeRadius: 0.026)
-            ribGeo.ringSegmentCount = 32
-            ribGeo.firstMaterial = micGrilleMat
-            let ribNode = SCNNode(geometry: ribGeo)
-            ribNode.position = SCNVector3(0, 0.32 + dy, 0)
-            micRoot.addChildNode(ribNode)
-        }
-
-        // Vertical chrome spine bar
-        let spineGeo = SCNCapsule(capRadius: 0.032, height: 1.12)
-        spineGeo.firstMaterial = micGrilleMat
-        let spineNode = SCNNode(geometry: spineGeo)
-        spineNode.position = SCNVector3(0, 0.32, 0.38)
-        micRoot.addChildNode(spineNode)
-
-        // U-shaped yoke mount & stem
-        let yokeGeo = SCNTorus(ringRadius: 0.50, pipeRadius: 0.034)
-        yokeGeo.firstMaterial = micGrilleMat
-        let yokeNode = SCNNode(geometry: yokeGeo)
-        yokeNode.position = SCNVector3(0, 0.18, 0)
-        yokeNode.eulerAngles = SCNVector3(Float.pi * 0.5, 0, 0)
-        micRoot.addChildNode(yokeNode)
-
-        let stemGeo = SCNCylinder(radius: 0.065, height: 0.62)
-        stemGeo.firstMaterial = micBodyMat
-        let stemNode = SCNNode(geometry: stemGeo)
-        stemNode.position = SCNVector3(0, -0.58, 0)
-        micRoot.addChildNode(stemNode)
-
-        let baseGeo = SCNCylinder(radius: 0.42, height: 0.06)
-        baseGeo.firstMaterial = micGrilleMat
-        let baseNode = SCNNode(geometry: baseGeo)
-        baseNode.position = SCNVector3(0, -0.90, 0)
-        micRoot.addChildNode(baseNode)
-
-        // 2 Subtle vocal pulse halo rings around the capsule
-        for i in 0..<2 {
-            let mat = SCNMaterial()
-            mat.lightingModel = .constant
-            mat.writesToDepthBuffer = false
-            micPulseRingMats.append(mat)
-
-            let rGeo = SCNTorus(ringRadius: 0.72 + CGFloat(i) * 0.24, pipeRadius: 0.016)
-            rGeo.ringSegmentCount = 48
-            rGeo.firstMaterial = mat
-            let rNode = SCNNode(geometry: rGeo)
-            rNode.position = SCNVector3(0, 0.32, 0)
-            rNode.eulerAngles = SCNVector3(Float.pi * 0.5, 0, 0)
-            micRoot.addChildNode(rNode)
-            micPulseRings.append(rNode)
+    private func loadCustomUSDZInternal(url: URL) {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self, let loaded = self.loadAndNormalizeUSDZ(at: url, targetExtent: 2.38) else { return }
+            self.commandLock.lock()
+            self.pendingLoadedHero = loaded
+            self.commandLock.unlock()
         }
     }
 
-    private func buildObsidianGyroHero() {
-        heroParallaxNode.addChildNode(gyroRoot)
+    private func mountHeroModel(node: SCNNode, materials: [SCNMaterial]) {
+        currentModelNode?.removeFromParentNode()
+        currentModelNode = node
+        loadedModelMaterials = materials
+        heroSpinContainer.addChildNode(node)
 
-        gyroCoreMat.lightingModel = .physicallyBased
-        gyroCoreMat.diffuse.contents = UIColor(red: 0.06, green: 0.08, blue: 0.12, alpha: 1.0)
-        gyroCoreMat.metalness.contents = 0.94
-        gyroCoreMat.roughness.contents = 0.16
+        let flipsWinding = (currentMirrorMode == .verticalFlip || currentMirrorMode == .horizontalFlip)
+        applyCullMode(flipsWinding: flipsWinding)
+    }
 
-        let sphereGeo = SCNSphere(radius: 0.54)
-        sphereGeo.segmentCount = 40
-        sphereGeo.firstMaterial = gyroCoreMat
-        gyroRoot.addChildNode(SCNNode(geometry: sphereGeo))
+    /// Loads any .usdz/.scn/.obj model, auto-centers its pivot, and scales it to fit the hero showcase cleanly.
+    private func loadAndNormalizeUSDZ(at url: URL, targetExtent: Float) -> (node: SCNNode, materials: [SCNMaterial])? {
+        guard let loadedScene = try? SCNScene(url: url, options: [
+            .checkConsistency: true
+        ]) else {
+            return nil
+        }
 
-        gyroRingMat1.lightingModel = .physicallyBased
-        gyroRingMat1.metalness.contents = 0.85
-        gyroRingMat1.roughness.contents = 0.20
+        let wrapper = SCNNode()
+        let contentContainer = SCNNode()
+        for child in loadedScene.rootNode.childNodes {
+            contentContainer.addChildNode(child)
+        }
 
-        gyroRingMat2.lightingModel = .physicallyBased
-        gyroRingMat2.metalness.contents = 0.85
-        gyroRingMat2.roughness.contents = 0.20
+        // Compute world bounding box of the imported hierarchy
+        let (minV, maxV) = contentContainer.boundingBox
+        let dx = maxV.x - minV.x
+        let dy = maxV.y - minV.y
+        let dz = maxV.z - minV.z
+        let maxDim = max(0.0001, max(dx, max(dy, dz)))
 
-        let r1Geo = SCNTorus(ringRadius: 0.90, pipeRadius: 0.036)
-        r1Geo.ringSegmentCount = 56
-        r1Geo.firstMaterial = gyroRingMat1
-        gyroRing1.geometry = r1Geo
-        gyroRing1.eulerAngles = SCNVector3(0.55, 0.25, 0.0)
-        gyroRoot.addChildNode(gyroRing1)
+        let scaleFactor = targetExtent / maxDim
+        let cx = (minV.x + maxV.x) * 0.5
+        let cy = (minV.y + maxV.y) * 0.5
+        let cz = (minV.z + maxV.z) * 0.5
 
-        let r2Geo = SCNTorus(ringRadius: 1.16, pipeRadius: 0.028)
-        r2Geo.ringSegmentCount = 56
-        r2Geo.firstMaterial = gyroRingMat2
-        gyroRing2.geometry = r2Geo
-        gyroRing2.eulerAngles = SCNVector3(-0.62, -0.35, 0.40)
-        gyroRoot.addChildNode(gyroRing2)
+        contentContainer.scale = SCNVector3(scaleFactor, scaleFactor, scaleFactor)
+        contentContainer.position = SCNVector3(-cx * scaleFactor, -cy * scaleFactor, -cz * scaleFactor)
+        wrapper.addChildNode(contentContainer)
+
+        // Collect all materials so mirror-mode winding flips never invert USDZ faces
+        var mats: [SCNMaterial] = []
+        wrapper.enumerateChildNodes { node, _ in
+            if let geoMats = node.geometry?.materials {
+                mats.append(contentsOf: geoMats)
+            }
+        }
+        return (wrapper, mats)
     }
 
     // MARK: - Zone 3 (Bottom): 100% Pure Black Dedicated Lyric Stage
 
     private func setupBottomPureBlackLyrics() {
-        configureLyricSlot(activeLyricSlot, baseHeight: 0.82, yPos: -1.62, zPos: 1.10)
-        configureLyricSlot(nextLyricSlot, baseHeight: 0.46, yPos: -2.28, zPos: 1.10)
+        configureLyricSlot(activeLyricSlot, baseHeight: 0.80, yPos: -1.64, zPos: 1.10)
+        configureLyricSlot(nextLyricSlot, baseHeight: 0.45, yPos: -2.28, zPos: 1.10)
     }
 
     private func configureLyricSlot(_ slot: LyricSlot3D, baseHeight: Float, yPos: Float, zPos: Float) {
@@ -682,14 +561,7 @@ final class HoloStageSceneController {
         slot.root.addChildNode(slot.sungNode)
     }
 
-    // MARK: - Theme & Hero Style Switching
-
-    private func applyHeroStyleInternal(_ style: HeroVisualStyle) {
-        heroStyle = style
-        vinylRoot.isHidden = (style != .vinylRecord)
-        micRoot.isHidden = (style != .vintageMic)
-        gyroRoot.isHidden = (style != .obsidianGyro)
-    }
+    // MARK: - Theme Switching
 
     private func applyColorThemeInternal(_ theme: HoloColorTheme) {
         colorTheme = theme
@@ -697,13 +569,6 @@ final class HoloStageSceneController {
         activeLyricSlot.boundThemeRaw = -1
         nextLyricSlot.boundThemeRaw = -1
         lastRenderedCombo = -1
-
-        // Rebuild vinyl top texture with crisp theme colors
-        vinylTopMat.diffuse.contents = HoloTextureFactory.makeVinylRecordTexture(
-            title: song.title,
-            artist: song.artist,
-            theme: theme
-        )
 
         switch theme {
         case .daylightCyanGold:
@@ -717,19 +582,7 @@ final class HoloStageSceneController {
             playheadOrbMat.diffuse.contents = gold
             playheadRingMat.diffuse.contents = cyan
             hitSparkSystem?.particleColor = gold
-
-            vinylRimMat.diffuse.contents = cyan
-            vinylTickMat.diffuse.contents = cyan.withAlphaComponent(0.78)
-
-            micAccentMat.diffuse.contents = gold
-            for (idx, m) in micPulseRingMats.enumerated() {
-                m.diffuse.contents = (idx == 0 ? gold : cyan).withAlphaComponent(0.65)
-            }
-
-            gyroRingMat1.diffuse.contents = gold
-            gyroRingMat1.emission.contents = UIColor(red: 0.32, green: 0.22, blue: 0.04, alpha: 1.0)
-            gyroRingMat2.diffuse.contents = cyan
-            gyroRingMat2.emission.contents = UIColor(red: 0.04, green: 0.26, blue: 0.34, alpha: 1.0)
+            subtleHaloRingMat.diffuse.contents = cyan.withAlphaComponent(0.32)
 
         case .darkNeonRuby:
             let rose = UIColor(red: 1.0, green: 0.34, blue: 0.58, alpha: 1.0)
@@ -742,19 +595,7 @@ final class HoloStageSceneController {
             playheadOrbMat.diffuse.contents = warmGold
             playheadRingMat.diffuse.contents = rose
             hitSparkSystem?.particleColor = warmGold
-
-            vinylRimMat.diffuse.contents = rose
-            vinylTickMat.diffuse.contents = rose.withAlphaComponent(0.78)
-
-            micAccentMat.diffuse.contents = rose
-            for (idx, m) in micPulseRingMats.enumerated() {
-                m.diffuse.contents = (idx == 0 ? rose : warmGold).withAlphaComponent(0.65)
-            }
-
-            gyroRingMat1.diffuse.contents = rose
-            gyroRingMat1.emission.contents = UIColor(red: 0.34, green: 0.06, blue: 0.16, alpha: 1.0)
-            gyroRingMat2.diffuse.contents = warmGold
-            gyroRingMat2.emission.contents = UIColor(red: 0.32, green: 0.20, blue: 0.06, alpha: 1.0)
+            subtleHaloRingMat.diffuse.contents = rose.withAlphaComponent(0.32)
         }
     }
 
@@ -773,7 +614,7 @@ final class HoloStageSceneController {
 
         let tSec = Float(timeMs / 1000.0)
 
-        updateCenterHero(tSec: tSec, bass: spectrum.bass, mid: spectrum.mid, high: spectrum.high)
+        updateCenterHeroModel(tSec: tSec, bass: spectrum.bass)
         updateTopPitchRibbon(timeMs: timeMs, tSec: tSec)
         updateBottomLyrics(timeMs: timeMs)
         updateScoreDisplay(timeMs: timeMs)
@@ -781,50 +622,20 @@ final class HoloStageSceneController {
         SCNTransaction.commit()
     }
 
-    private func updateCenterHero(tSec: Float, bass: Float, mid: Float, high: Float) {
-        // Gentle 3D parallax breathing ONLY on the 3D hero sculpture — lyrics stay 100% tack-sharp!
-        if autoParallaxEnabled {
-            let yaw = sin(tSec * 0.55) * 0.16
-            let pitch = cos(tSec * 0.38) * 0.06
-            heroParallaxNode.eulerAngles = SCNVector3(pitch, yaw, 0)
+    private func updateCenterHeroModel(tSec: Float, bass: Float) {
+        let elapsed = Float(CACurrentMediaTime() - launchHostTime)
+        if autoSpinEnabled {
+            // Smooth 360° museum showcase spin starting front-facing!
+            heroSpinContainer.eulerAngles.y = 0.28 + elapsed * 0.36
+            heroSpinContainer.position.y = sin(elapsed * 1.15) * 0.05
         } else {
-            heroParallaxNode.eulerAngles = SCNVector3Zero
+            // Gentle front-facing breathing sway
+            heroSpinContainer.eulerAngles.y = sin(elapsed * 0.55) * 0.28
+            heroSpinContainer.position.y = sin(elapsed * 1.0) * 0.04
         }
 
-        switch heroStyle {
-        case .vinylRecord:
-            // Smooth 33 RPM-like vinyl spin
-            vinylSpinNode.eulerAngles.y = -tSec * 1.45
-            // Subtle tonearm tracking sway
-            tonearmPivotNode.eulerAngles.y = -0.34 + sin(tSec * 0.35) * 0.04
-            // 16 chunky spaced radial bass ticks with smooth musical wave modulation
-            let count = vinylTickNodes.count
-            for i in 0..<count {
-                let phase = Float(i) / Float(count) * Float.pi * 2.0
-                let wave = 0.5 + 0.5 * sin(phase * 2.0 + tSec * 3.8)
-                let bandEnergy: Float = (i % 3 == 0) ? bass : ((i % 3 == 1) ? mid : high)
-                let level = min(1.0, bandEnergy * (0.55 + 0.45 * wave))
-                let len = 0.12 + level * 0.40
-                let bar = vinylTickNodes[i]
-                bar.scale = SCNVector3(1.0, 1.0, len)
-                bar.position.z = 1.24 + len * 0.5
-            }
-
-        case .vintageMic:
-            micRoot.eulerAngles.y = sin(tSec * 0.85) * 0.26
-            for (idx, ring) in micPulseRings.enumerated() {
-                let phase = (tSec * 0.9 + Float(idx) * 0.5).truncatingRemainder(dividingBy: 1.0)
-                let sc = 0.82 + phase * 0.65 + mid * 0.18
-                ring.scale = SCNVector3(sc, sc, 1.0)
-                ring.opacity = CGFloat((1.0 - phase) * (0.35 + mid * 0.45))
-            }
-
-        case .obsidianGyro:
-            let pulse = 1.0 + bass * 0.08
-            gyroRoot.scale = SCNVector3(pulse, pulse, pulse)
-            gyroRing1.eulerAngles = SCNVector3(0.55 + tSec * 0.52, tSec * 0.78, 0.0)
-            gyroRing2.eulerAngles = SCNVector3(-0.62 - tSec * 0.42, -tSec * 0.65, 0.40)
-        }
+        let ringPulse = 0.96 + bass * 0.10
+        subtleHaloRingNode.scale = SCNVector3(ringPulse, 1.0, ringPulse)
     }
 
     private func updateTopPitchRibbon(timeMs: Double, tSec: Float) {
@@ -889,7 +700,6 @@ final class HoloStageSceneController {
             poolIdx += 1
         }
 
-        // Smoothly glide playhead cursor vertically to match current vocal pitch
         let targetY = activeY ?? ((pitchMinY + pitchMaxY) * 0.5 + sin(tSec * 2.0) * 0.06)
         playheadOrbNode.position.y += (targetY - playheadOrbNode.position.y) * 0.24
         playheadRingNode.eulerAngles.z = tSec * 1.8
@@ -906,7 +716,6 @@ final class HoloStageSceneController {
             return
         }
 
-        // Find active line (or upcoming first line within 2.5s)
         var activeIdx = 0
         for (i, line) in song.lines.enumerated() {
             if timeMs >= line.startMs - 450.0 {
@@ -926,7 +735,6 @@ final class HoloStageSceneController {
             applyWipe(slot: activeLyricSlot, fraction: wipe)
         }
 
-        // Preview next lyric cleanly right below active line
         if activeIdx + 1 < song.lines.count {
             let nextLine = song.lines[activeIdx + 1]
             bindSlot(nextLyricSlot, to: nextLine, maxWidth: 7.4)

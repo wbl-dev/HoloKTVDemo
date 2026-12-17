@@ -20,6 +20,8 @@
 		A100000B0000000000000001 /* chengdu.qrc in Resources */ = {isa = PBXBuildFile; fileRef = A200000B0000000000000001 /* chengdu.qrc */; };
 		A100000C0000000000000001 /* chengdu_original.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A200000C0000000000000001 /* chengdu_original.m4a */; };
 		A100000F0000000000000001 /* chengdu_accompany.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A200000F0000000000000001 /* chengdu_accompany.m4a */; };
+		A10000100000000000000001 /* gramophone.usdz in Resources */ = {isa = PBXBuildFile; fileRef = A20000100000000000000001 /* gramophone.usdz */; };
+		A10000110000000000000001 /* astronaut.usdz in Resources */ = {isa = PBXBuildFile; fileRef = A20000110000000000000001 /* astronaut.usdz */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -37,6 +39,8 @@
 		A200000B0000000000000001 /* chengdu.qrc */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = Resources/chengdu.qrc; sourceTree = "<group>"; };
 		A200000C0000000000000001 /* chengdu_original.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/chengdu_original.m4a; sourceTree = "<group>"; };
 		A200000F0000000000000001 /* chengdu_accompany.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = Resources/chengdu_accompany.m4a; sourceTree = "<group>"; };
+		A20000100000000000000001 /* gramophone.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = Resources/Models/gramophone.usdz; sourceTree = "<group>"; };
+		A20000110000000000000001 /* astronaut.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = Resources/Models/astronaut.usdz; sourceTree = "<group>"; };
 		A200000D0000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -75,6 +79,8 @@
 				A200000B0000000000000001 /* chengdu.qrc */,
 				A200000C0000000000000001 /* chengdu_original.m4a */,
 				A200000F0000000000000001 /* chengdu_accompany.m4a */,
+				A20000100000000000000001 /* gramophone.usdz */,
+				A20000110000000000000001 /* astronaut.usdz */,
 				A200000D0000000000000001 /* Info.plist */,
 			);
 			path = HoloKTVDemo;
@@ -152,6 +158,8 @@
 				A100000B0000000000000001 /* chengdu.qrc in Resources */,
 				A100000C0000000000000001 /* chengdu_original.m4a in Resources */,
 				A100000F0000000000000001 /* chengdu_accompany.m4a in Resources */,
+				A10000100000000000000001 /* gramophone.usdz in Resources */,
+				A10000110000000000000001 /* astronaut.usdz in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

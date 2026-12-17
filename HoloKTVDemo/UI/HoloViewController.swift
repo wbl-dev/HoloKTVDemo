@@ -14,12 +14,13 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
         SCNView.Option.preferredRenderingAPI.rawValue: NSNumber(value: SCNRenderingAPI.metal.rawValue)
     ])
 
-    // Optical Calibration State (True 1:1 Aspect Ratio — Zero Horizontal Squashing!)
+    // Optical Calibration State (True 1:1 Aspect Ratio)
     private var mirrorMode: OpticalMirrorMode = .direct
-    private var activeHeroStyle: HeroVisualStyle = .vinylRecord
+    private var activePreset: HeroModelPreset = .gramophone
     private var stageScale: CGFloat = 0.96
     private var verticalStageOffset: CGFloat = 0.0
-    private var autoParallaxEnabled: Bool = true
+    private var autoSpinEnabled: Bool = true
+    private var isImportingModel: Bool = false
 
     // Auto-hiding Fullscreen HUD Overlay
     private let hudContainer = UIView()
@@ -99,14 +100,10 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
             mirrorMode = .verticalFlip
             mirrorSeg?.selectedSegmentIndex = OpticalMirrorMode.verticalFlip.rawValue
         }
-        if args.contains("--mic") {
-            activeHeroStyle = .vintageMic
-            heroSeg?.selectedSegmentIndex = HeroVisualStyle.vintageMic.rawValue
-            stageController.enqueueHeroStyle(.vintageMic)
-        } else if args.contains("--gyro") {
-            activeHeroStyle = .obsidianGyro
-            heroSeg?.selectedSegmentIndex = HeroVisualStyle.obsidianGyro.rawValue
-            stageController.enqueueHeroStyle(.obsidianGyro)
+        if args.contains("--astronaut") {
+            activePreset = .astronaut
+            heroSeg?.selectedSegmentIndex = HeroModelPreset.astronaut.rawValue
+            stageController.enqueueHeroPreset(.astronaut)
         }
     }
 
@@ -175,7 +172,7 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
             mirrorMode: mirrorMode,
             scale: Float(stageScale),
             verticalOffset: Float(verticalStageOffset),
-            autoParallax: autoParallaxEnabled
+            autoSpin: autoSpinEnabled
         )
         scaleLabel.text = "\(Int(round(stageScale * 100)))%"
     }
@@ -199,13 +196,13 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
         topBar.translatesAutoresizingMaskIntoConstraints = false
         hudContainer.addSubview(topBar)
 
-        heroSeg = UISegmentedControl(items: HeroVisualStyle.allCases.map(\.title))
-        heroSeg.selectedSegmentIndex = HeroVisualStyle.vinylRecord.rawValue
+        heroSeg = UISegmentedControl(items: HeroModelPreset.allCases.map(\.title))
+        heroSeg.selectedSegmentIndex = HeroModelPreset.gramophone.rawValue
         heroSeg.apportionsSegmentWidthsByContent = true
         heroSeg.selectedSegmentTintColor = UIColor(red: 0.88, green: 0.54, blue: 0.14, alpha: 0.95)
         heroSeg.setTitleTextAttributes([.foregroundColor: UIColor.white, .font: UIFont.systemFont(ofSize: 11.0, weight: .bold)], for: .normal)
         heroSeg.setContentCompressionResistancePriority(.required, for: .horizontal)
-        heroSeg.addTarget(self, action: #selector(onHeroStyleChanged(_:)), for: .valueChanged)
+        heroSeg.addTarget(self, action: #selector(onHeroPresetChanged(_:)), for: .valueChanged)
 
         let themeSeg = UISegmentedControl(items: HoloColorTheme.allCases.map(\.title))
         themeSeg.selectedSegmentIndex = HoloColorTheme.daylightCyanGold.rawValue
@@ -223,7 +220,7 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
         mirrorSeg.setContentCompressionResistancePriority(.required, for: .horizontal)
         mirrorSeg.addTarget(self, action: #selector(onMirrorChanged(_:)), for: .valueChanged)
 
-        parallaxBtn.setTitle("🌀微动", for: .normal)
+        parallaxBtn.setTitle("🌀旋转", for: .normal)
         parallaxBtn.setTitleColor(.white, for: .normal)
         parallaxBtn.titleLabel?.font = .systemFont(ofSize: 11.0, weight: .semibold)
         parallaxBtn.backgroundColor = UIColor(red: 0.14, green: 0.68, blue: 0.50, alpha: 0.88)
@@ -314,6 +311,12 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
         let jumpPreChorus = makePillButton(title: "成都 1:07", bgColor: UIColor(white: 1.0, alpha: 0.14), action: #selector(jumpToChengduHook))
         let jumpChorus = makePillButton(title: "副歌 1:23", bgColor: UIColor(white: 1.0, alpha: 0.14), action: #selector(jumpToChorus))
 
+        let importModelBtn = makePillButton(
+            title: "🧊模型",
+            bgColor: UIColor(red: 0.18, green: 0.62, blue: 0.52, alpha: 0.92),
+            action: #selector(onImportModelTapped)
+        )
+
         let importWavBtn = makePillButton(
             title: "📂音频",
             bgColor: UIColor(red: 0.22, green: 0.48, blue: 0.95, alpha: 0.88),
@@ -327,8 +330,8 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
             vocalModeBtn,
             woodBoxPresetBtn,
             jumpVerse,
-            jumpPreChorus,
             jumpChorus,
+            importModelBtn,
             importWavBtn
         ])
         bottomStack.axis = .horizontal
@@ -451,8 +454,8 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
     }
 
     @objc private func onToggleParallax() {
-        autoParallaxEnabled.toggle()
-        parallaxBtn.backgroundColor = autoParallaxEnabled
+        autoSpinEnabled.toggle()
+        parallaxBtn.backgroundColor = autoSpinEnabled
             ? UIColor(red: 0.14, green: 0.68, blue: 0.50, alpha: 0.88)
             : UIColor(white: 1.0, alpha: 0.16)
         syncOpticalTransform()
@@ -479,7 +482,7 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
 
         stageScale = 0.96
         verticalStageOffset = 0.0
-        autoParallaxEnabled = true
+        autoSpinEnabled = true
         parallaxBtn.backgroundColor = UIColor(red: 0.14, green: 0.68, blue: 0.50, alpha: 0.88)
 
         syncOpticalTransform()
@@ -511,10 +514,10 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
         scheduleHUDAutoHide()
     }
 
-    @objc private func onHeroStyleChanged(_ sender: UISegmentedControl) {
-        if let style = HeroVisualStyle(rawValue: sender.selectedSegmentIndex) {
-            activeHeroStyle = style
-            stageController.enqueueHeroStyle(style)
+    @objc private func onHeroPresetChanged(_ sender: UISegmentedControl) {
+        if let preset = HeroModelPreset(rawValue: sender.selectedSegmentIndex) {
+            activePreset = preset
+            stageController.enqueueHeroPreset(preset)
         }
         scheduleHUDAutoHide()
     }
@@ -573,8 +576,21 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
         scheduleHUDAutoHide()
     }
 
+    @objc private func onImportModelTapped() {
+        hudHideTimer?.invalidate()
+        isImportingModel = true
+        var types: [UTType] = [.usdz]
+        if let scnType = UTType(filenameExtension: "scn") { types.append(scnType) }
+        if let objType = UTType(filenameExtension: "obj") { types.append(objType) }
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        picker.delegate = self
+        picker.allowsMultipleSelection = false
+        present(picker, animated: true)
+    }
+
     @objc private func onImportAudioTapped() {
         hudHideTimer?.invalidate()
+        isImportingModel = false
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.audio, .wav, .mp3, .mpeg4Audio], asCopy: true)
         picker.delegate = self
         picker.allowsMultipleSelection = false
@@ -583,7 +599,9 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let url = urls.first else { return }
-        if audioEngine.loadAudioFile(url: url, displayName: url.lastPathComponent) {
+        if isImportingModel {
+            stageController.enqueueCustomUSDZModel(url: url)
+        } else if audioEngine.loadAudioFile(url: url, displayName: url.lastPathComponent) {
             audioEngine.play()
             updatePlayButtonAppearance()
         }
