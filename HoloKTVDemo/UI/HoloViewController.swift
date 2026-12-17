@@ -14,12 +14,11 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
         SCNView.Option.preferredRenderingAPI.rawValue: NSNumber(value: SCNRenderingAPI.metal.rawValue)
     ])
 
-    // Optical & Wooden-Box Calibration State
+    // Optical Calibration State (True 1:1 Aspect Ratio — Zero Horizontal Squashing!)
     private var mirrorMode: OpticalMirrorMode = .direct
-    private var activeDepthPreset: CameraDepthPreset = .boxPopForward
-    private var stageScale: CGFloat = 0.95
-    private var horizontalBoxFit: CGFloat = 0.80     // Fits 13cm wooden box window horizontally while keeping tall vertical height!
-    private var verticalStageOffset: CGFloat = 0.02  // Keeps complete floating emitter ring cleanly inside reflection window
+    private var activeHeroStyle: HeroVisualStyle = .vinylRecord
+    private var stageScale: CGFloat = 0.96
+    private var verticalStageOffset: CGFloat = 0.0
     private var autoParallaxEnabled: Bool = true
 
     // Auto-hiding Fullscreen HUD Overlay
@@ -27,7 +26,7 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
     private let topBar = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterialDark))
     private let bottomBar = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterialDark))
 
-    private var depthSeg: UISegmentedControl!
+    private var heroSeg: UISegmentedControl!
     private var mirrorSeg: UISegmentedControl!
     private let parallaxBtn = UIButton(type: .system)
     private let scaleLabel = UILabel()
@@ -70,8 +69,10 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
         applyLaunchArgumentsIfNeeded()
         syncOpticalTransform()
 
-        audioEngine.seek(toMs: 16_200.0)
-        audioEngine.play()
+        audioEngine.seek(toMs: 22_000.0)
+        if !ProcessInfo.processInfo.arguments.contains("--mute") {
+            audioEngine.play()
+        }
         updatePlayButtonAppearance()
         scheduleHUDAutoHide()
     }
@@ -98,10 +99,14 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
             mirrorMode = .verticalFlip
             mirrorSeg?.selectedSegmentIndex = OpticalMirrorMode.verticalFlip.rawValue
         }
-        if args.contains("--hyper-pop") {
-            activeDepthPreset = .hyperPopOut
-            depthSeg?.selectedSegmentIndex = CameraDepthPreset.hyperPopOut.rawValue
-            stageController.enqueueDepthPreset(.hyperPopOut)
+        if args.contains("--mic") {
+            activeHeroStyle = .vintageMic
+            heroSeg?.selectedSegmentIndex = HeroVisualStyle.vintageMic.rawValue
+            stageController.enqueueHeroStyle(.vintageMic)
+        } else if args.contains("--gyro") {
+            activeHeroStyle = .obsidianGyro
+            heroSeg?.selectedSegmentIndex = HeroVisualStyle.obsidianGyro.rawValue
+            stageController.enqueueHeroStyle(.obsidianGyro)
         }
     }
 
@@ -166,11 +171,9 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
     }
 
     private func syncOpticalTransform() {
-        let hFit: Float = (activeDepthPreset == .classicGridStage) ? 1.0 : Float(horizontalBoxFit)
         stageController.enqueueOpticalConfig(
             mirrorMode: mirrorMode,
             scale: Float(stageScale),
-            horizontalFit: hFit,
             verticalOffset: Float(verticalStageOffset),
             autoParallax: autoParallaxEnabled
         )
@@ -196,13 +199,13 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
         topBar.translatesAutoresizingMaskIntoConstraints = false
         hudContainer.addSubview(topBar)
 
-        depthSeg = UISegmentedControl(items: CameraDepthPreset.allCases.map(\.title))
-        depthSeg.selectedSegmentIndex = CameraDepthPreset.boxPopForward.rawValue
-        depthSeg.apportionsSegmentWidthsByContent = true
-        depthSeg.selectedSegmentTintColor = UIColor(red: 0.88, green: 0.54, blue: 0.14, alpha: 0.95)
-        depthSeg.setTitleTextAttributes([.foregroundColor: UIColor.white, .font: UIFont.systemFont(ofSize: 11.0, weight: .bold)], for: .normal)
-        depthSeg.setContentCompressionResistancePriority(.required, for: .horizontal)
-        depthSeg.addTarget(self, action: #selector(onDepthChanged(_:)), for: .valueChanged)
+        heroSeg = UISegmentedControl(items: HeroVisualStyle.allCases.map(\.title))
+        heroSeg.selectedSegmentIndex = HeroVisualStyle.vinylRecord.rawValue
+        heroSeg.apportionsSegmentWidthsByContent = true
+        heroSeg.selectedSegmentTintColor = UIColor(red: 0.88, green: 0.54, blue: 0.14, alpha: 0.95)
+        heroSeg.setTitleTextAttributes([.foregroundColor: UIColor.white, .font: UIFont.systemFont(ofSize: 11.0, weight: .bold)], for: .normal)
+        heroSeg.setContentCompressionResistancePriority(.required, for: .horizontal)
+        heroSeg.addTarget(self, action: #selector(onHeroStyleChanged(_:)), for: .valueChanged)
 
         let themeSeg = UISegmentedControl(items: HoloColorTheme.allCases.map(\.title))
         themeSeg.selectedSegmentIndex = HoloColorTheme.daylightCyanGold.rawValue
@@ -230,11 +233,11 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
         parallaxBtn.setContentCompressionResistancePriority(.required, for: .horizontal)
         parallaxBtn.addTarget(self, action: #selector(onToggleParallax), for: .touchUpInside)
 
-        let nudgeDownBtn = makePillButton(title: "▼前沉", bgColor: UIColor(white: 1.0, alpha: 0.15), action: #selector(onNudgeDown))
+        let nudgeDownBtn = makePillButton(title: "▼下移", bgColor: UIColor(white: 1.0, alpha: 0.15), action: #selector(onNudgeDown))
         let nudgeUpBtn = makePillButton(title: "▲上移", bgColor: UIColor(white: 1.0, alpha: 0.15), action: #selector(onNudgeUp))
 
         let zoomOutBtn = makePillButton(title: "－", bgColor: UIColor(white: 1.0, alpha: 0.14), action: #selector(onZoomOut))
-        scaleLabel.text = "95%"
+        scaleLabel.text = "96%"
         scaleLabel.font = .monospacedDigitSystemFont(ofSize: 11.0, weight: .bold)
         scaleLabel.textColor = .white
         scaleLabel.setContentHuggingPriority(.required, for: .horizontal)
@@ -245,7 +248,7 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
         let topStack = UIStackView(arrangedSubviews: [
-            depthSeg,
+            heroSeg,
             themeSeg,
             mirrorSeg,
             parallaxBtn,
@@ -311,12 +314,6 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
         let jumpPreChorus = makePillButton(title: "成都 1:07", bgColor: UIColor(white: 1.0, alpha: 0.14), action: #selector(jumpToChengduHook))
         let jumpChorus = makePillButton(title: "副歌 1:23", bgColor: UIColor(white: 1.0, alpha: 0.14), action: #selector(jumpToChorus))
 
-        let burstBtn = makePillButton(
-            title: "🎉 暴击",
-            bgColor: UIColor(red: 0.96, green: 0.56, blue: 0.12, alpha: 0.92),
-            action: #selector(onManualPerfectBurst)
-        )
-
         let importWavBtn = makePillButton(
             title: "📂音频",
             bgColor: UIColor(red: 0.22, green: 0.48, blue: 0.95, alpha: 0.88),
@@ -332,7 +329,6 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
             jumpVerse,
             jumpPreChorus,
             jumpChorus,
-            burstBtn,
             importWavBtn
         ])
         bottomStack.axis = .horizontal
@@ -426,7 +422,6 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
         let h = max(200.0, scnView.bounds.height)
         let sign: CGFloat = (mirrorMode == .verticalFlip) ? 1.0 : -1.0
         verticalStageOffset = max(-1.5, min(1.5, verticalStageOffset + sign * (delta.y / h) * 2.4))
-        horizontalBoxFit = max(0.58, min(1.05, horizontalBoxFit + (delta.x / max(300.0, scnView.bounds.width)) * 0.45))
         syncOpticalTransform()
     }
 
@@ -478,21 +473,12 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
     }
 
     @objc private func onWoodBoxPresetTapped() {
-        // Calibrated 1-tap preset for the 13cm × 9.5cm × 10.5cm wooden hologram box:
-        // - `📦盒中前跃` forward-popping gridless stage
-        // - `45°↕` optical vertical flip
-        // - `96%` tall vertical presence + `78%` horizontal fit (no tiny postage-stamp shrinking!)
-        // - `-0.26` grounded vertical offset bringing pedestal closer to front-bottom of 45° film
-        activeDepthPreset = .boxPopForward
-        depthSeg.selectedSegmentIndex = CameraDepthPreset.boxPopForward.rawValue
-        stageController.enqueueDepthPreset(.boxPopForward)
-
+        // 1-tap wooden-box calibration: 45° vertical flip + true 1:1 circular ratio + full-frame scale
         mirrorMode = .verticalFlip
         mirrorSeg.selectedSegmentIndex = OpticalMirrorMode.verticalFlip.rawValue
 
-        stageScale = 0.94
-        horizontalBoxFit = 0.78
-        verticalStageOffset = 0.02
+        stageScale = 0.96
+        verticalStageOffset = 0.0
         autoParallaxEnabled = true
         parallaxBtn.backgroundColor = UIColor(red: 0.14, green: 0.68, blue: 0.50, alpha: 0.88)
 
@@ -525,11 +511,10 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
         scheduleHUDAutoHide()
     }
 
-    @objc private func onDepthChanged(_ sender: UISegmentedControl) {
-        if let preset = CameraDepthPreset(rawValue: sender.selectedSegmentIndex) {
-            activeDepthPreset = preset
-            stageController.enqueueDepthPreset(preset)
-            syncOpticalTransform()
+    @objc private func onHeroStyleChanged(_ sender: UISegmentedControl) {
+        if let style = HeroVisualStyle(rawValue: sender.selectedSegmentIndex) {
+            activeHeroStyle = style
+            stageController.enqueueHeroStyle(style)
         }
         scheduleHUDAutoHide()
     }
@@ -585,11 +570,6 @@ final class HoloViewController: UIViewController, SCNSceneRendererDelegate, UIDo
     @objc private func jumpToChorus() {
         audioEngine.seek(toMs: 83_200.0)
         if !audioEngine.isPlaying { audioEngine.play(); updatePlayButtonAppearance() }
-        scheduleHUDAutoHide()
-    }
-
-    @objc private func onManualPerfectBurst() {
-        stageController.enqueueManualPerfectShowcase()
         scheduleHUDAutoHide()
     }
 
